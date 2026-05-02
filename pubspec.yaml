@@ -1,0 +1,32 @@
+name: abident_application
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  firebase_auth: ^6.4.0
+  firebase_core: ^4.7.0
+  flutter:
+    sdk: flutter
+  flutter_dotenv: ^6.0.1
+  geolocator: ^14.0.2
+  google_fonts: ^8.0.2
+  google_sign_in: ^7.2.0
+  http: ^1.6.0
+  shared_preferences: ^2.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - .env.local
+    - .env.android_local
+    - .env.production
+    - assets/images/

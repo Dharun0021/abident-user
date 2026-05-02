@@ -1,0 +1,206 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class AuthService {
+  static const String _emailKey = 'user_email';
+  static const String _isLoggedInKey = 'is_logged_in';
+  static const String _loginMethodKey = 'login_method'; // 'email', 'firebase', or 'google'
+  static const String _firebaseUidKey = 'firebase_uid';
+  static const String _userNameKey = 'user_name';
+  static const String _userIdKey = 'user_id';
+
+  // 🔥 Firebase Auth Instance
+  static final FirebaseAuth _firebaseAuth = FirebaseAuth.instance;
+
+  // ✅ LOCAL STORAGE METHODS
+  static Future<void> saveLoginData(
+    String email, {
+    String loginMethod = 'email',
+    String? firebaseUid,
+    String? userName,
+    String? userId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_emailKey, email);
+    await prefs.setBool(_isLoggedInKey, true);
+    await prefs.setString(_loginMethodKey, loginMethod);
+    if (firebaseUid != null) {
+      await prefs.setString(_firebaseUidKey, firebaseUid);
+    }
+    if (userName != null) {
+      await prefs.setString(_userNameKey, userName);
+    }
+    if (userId != null) {
+      await prefs.setString(_userIdKey, userId);
+    }
+  }
+
+  static Future<bool> isLoggedIn() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_isLoggedInKey) ?? false;
+  }
+
+  static Future<String?> getSavedEmail() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_emailKey);
+  }
+
+  static Future<String?> getSavedUserName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_userNameKey);
+  }
+
+  static Future<String?> getLoginMethod() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_loginMethodKey);
+  }
+
+  static Future<String?> getFirebaseUid() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_firebaseUidKey);
+  }
+
+  static Future<String?> getUserId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_userIdKey);
+  }
+
+  static Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_emailKey);
+    await prefs.remove(_isLoggedInKey);
+    await prefs.remove(_loginMethodKey);
+    await prefs.remove(_firebaseUidKey);
+    await prefs.remove(_userNameKey);
+    await prefs.remove(_userIdKey);
+  }
+
+  static Future<void> clearAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+  }
+
+  // 🔥 FIREBASE AUTH METHODS
+
+  /// Register with Firebase
+  static Future<UserCredential?> firebaseRegister({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final userCredential = await _firebaseAuth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      return userCredential;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'weak-password') {
+        throw Exception('Password is too weak');
+      } else if (e.code == 'email-already-in-use') {
+        throw Exception('Email already in use');
+      } else if (e.code == 'invalid-email') {
+        throw Exception('Invalid email format');
+      } else {
+        throw Exception('Registration failed: ${e.message}');
+      }
+    } catch (e) {
+      throw Exception('Unexpected error: $e');
+    }
+  }
+
+  /// Sign in with Firebase
+  static Future<UserCredential?> firebaseLogin({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final userCredential = await _firebaseAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      return userCredential;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found') {
+        throw Exception('User not found');
+      } else if (e.code == 'wrong-password') {
+        throw Exception('Wrong password');
+      } else if (e.code == 'invalid-email') {
+        throw Exception('Invalid email format');
+      } else if (e.code == 'user-disabled') {
+        throw Exception('User account is disabled');
+      } else {
+        throw Exception('Login failed: ${e.message}');
+      }
+    } catch (e) {
+      throw Exception('Unexpected error: $e');
+    }
+  }
+
+  /// Get Firebase ID Token
+  static Future<String?> getFirebaseIdToken() async {
+    try {
+      final user = _firebaseAuth.currentUser;
+      if (user != null) {
+        final token = await user.getIdToken();
+        return token;
+      }
+      return null;
+    } catch (e) {
+      throw Exception('Failed to get ID token: $e');
+    }
+  }
+
+  /// Firebase Sign Out
+  static Future<void> firebaseSignOut() async {
+    try {
+      await _firebaseAuth.signOut();
+    } catch (e) {
+      throw Exception('Sign out failed: $e');
+    }
+  }
+
+  /// Send Password Reset Email
+  static Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await _firebaseAuth.sendPasswordResetEmail(email: email);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found') {
+        throw Exception('User not found');
+      } else {
+        throw Exception('Failed to send reset email: ${e.message}');
+      }
+    } catch (e) {
+      throw Exception('Unexpected error: $e');
+    }
+  }
+
+  /// Get Current Firebase User
+  static User? getCurrentUser() {
+    return _firebaseAuth.currentUser;
+  }
+
+  /// Check if Firebase User is Authenticated
+  static Future<bool> isFirebaseAuthenticated() async {
+    final user = _firebaseAuth.currentUser;
+    return user != null;
+  }
+
+  /// Update User Profile
+  static Future<void> updateUserProfile({
+    String? displayName,
+    String? photoURL,
+  }) async {
+    try {
+      final user = _firebaseAuth.currentUser;
+      if (user != null) {
+        await user.updateProfile(
+          displayName: displayName,
+          photoURL: photoURL,
+        );
+      }
+    } catch (e) {
+      throw Exception('Failed to update profile: $e');
+    }
+  }
+}
+

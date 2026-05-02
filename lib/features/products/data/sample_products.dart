@@ -1,0 +1,55 @@
+import './models/product.dart';
+
+final List<Product> sampleProducts = [
+  Product(
+    id: '1',
+    name: 'Sonic Pro Toothbrush',
+    description: 'Advanced sonic technology with 3 cleaning modes and pressure sensing.',
+    price: 120.00,
+    image: 'assets/images/brushes.png',
+    category: 'Brushes',
+    badge: 'PREMIUM',
+  ),
+  Product(
+    id: '2',
+    name: 'Enamel Repair Paste',
+    description: 'Hydroxyapatite formula that repairs surface enamel and reduces sensitivity.',
+    price: 15.00,
+    image: 'assets/images/product.png',
+    category: 'Pastes',
+  ),
+  Product(
+    id: '3',
+    name: 'Premium Charcoal Floss',
+    description: 'Activated charcoal floss for gentle cleaning and natural whitening.',
+    price: 12.00,
+    image: 'assets/images/brushes.png',
+    category: 'Floss',
+    badge: 'NEW ARRIVAL',
+  ),
+  Product(
+    id: '4',
+    name: 'Balance Oral Rinse',
+    description: 'Alcohol-free formula with natural ingredients for complete oral health.',
+    price: 22.00,
+    image: 'assets/images/brushes.png',
+    category: 'Rinse',
+  ),
+  Product(
+    id: '5',
+    name: 'Floss + Earth',
+    description: 'Eco-friendly, biodegradable dental floss with natural wax coating.',
+    price: 8.00,
+    image: 'assets/images/product.png',
+    category: 'Floss',
+  ),
+  Product(
+    id: '6',
+    name: 'Oral Bliss Whitening System',
+    description: 'Professional-grade whitening system with LED technology.',
+    price: 199.00,
+    image: 'assets/images/product.png',
+    category: 'Whitening',
+    badge: 'PREMIUM',
+  ),
+];
