@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/services/api_service.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class AppointmentHistoryPage extends StatefulWidget {
-  const AppointmentHistoryPage({super.key});
+  final VoidCallback? onBookNewAppointment;
+  const AppointmentHistoryPage({super.key, this.onBookNewAppointment});
 
   @override
   State<AppointmentHistoryPage> createState() => _AppointmentHistoryPageState();
@@ -10,6 +14,67 @@ class AppointmentHistoryPage extends StatefulWidget {
 
 class _AppointmentHistoryPageState extends State<AppointmentHistoryPage> {
   int _tabIndex = 0;
+  bool _isLoading = true;
+  List<dynamic> _allBookings = [];
+  List<dynamic> _filteredBookings = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchBookings();
+  }
+
+  Future<void> _fetchBookings() async {
+    setState(() => _isLoading = true);
+    try {
+      final response = await ApiService.getUserBookings();
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        setState(() {
+          _allBookings = data['bookings'] ?? [];
+          _applyFilter();
+        });
+      }
+    } catch (e) {
+      debugPrint('Error fetching bookings: $e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _applyFilter() {
+    setState(() {
+      if (_tabIndex == 0) {
+        // Upcoming: PENDING, ACCEPTED, RESCHEDULED
+        _filteredBookings = _allBookings.where((b) {
+          final s = b['status'];
+          return s == 'PENDING' || s == 'ACCEPTED' || s == 'RESCHEDULED';
+        }).toList();
+      } else if (_tabIndex == 1) {
+        // Completed: For now, we don't have a 'COMPLETED' status, 
+        // so we could show old ACCEPTED ones or just empty
+        _filteredBookings = []; 
+      } else {
+        // Cancelled: REJECTED
+        _filteredBookings = _allBookings.where((b) => b['status'] == 'REJECTED').toList();
+      }
+    });
+  }
+
+  String _getMonthName(int month) {
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    return months[month - 1];
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'ACCEPTED': return const Color(0xFF3DAA5C);
+      case 'PENDING': return const Color(0xFFF39A3D);
+      case 'REJECTED': return const Color(0xFFE53935);
+      case 'RESCHEDULED': return Colors.blue;
+      default: return Colors.grey;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,48 +131,44 @@ class _AppointmentHistoryPageState extends State<AppointmentHistoryPage> {
               _tabBar(),
               const SizedBox(height: 12),
               Expanded(
-                child: ListView(
-                  children: [
-                    _appointmentCard(
-                      day: '20',
-                      month: 'May',
-                      time: '10:00 AM',
-                      status: 'Confirmed',
-                      statusColor: const Color(0xFF3DAA5C),
-                      title: 'Teeth Cleaning',
-                      doctor: 'Dr. Aravind Kumar',
-                      location: 'Anna Nagar, Chennai',
-                    ),
-                    const SizedBox(height: 10),
-                    _appointmentCard(
-                      day: '28',
-                      month: 'May',
-                      time: '11:30 AM',
-                      status: 'Confirmed',
-                      statusColor: const Color(0xFF3DAA5C),
-                      title: 'Dental Checkup',
-                      doctor: 'Dr. Priya Sharma',
-                      location: 'T Nagar, Chennai',
-                    ),
-                    const SizedBox(height: 10),
-                    _appointmentCard(
-                      day: '05',
-                      month: 'Jun',
-                      time: '02:00 PM',
-                      status: 'Pending',
-                      statusColor: const Color(0xFFF39A3D),
-                      title: 'Tooth Filling',
-                      doctor: 'Dr. Aravind Kumar',
-                      location: 'Anna Nagar, Chennai',
-                    ),
-                  ],
-                ),
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                    : _filteredBookings.isEmpty
+                        ? _buildEmptyState()
+                        : RefreshIndicator(
+                            onRefresh: _fetchBookings,
+                            color: AppColors.primary,
+                            child: ListView.builder(
+                              itemCount: _filteredBookings.length,
+                              itemBuilder: (context, index) {
+                                final booking = _filteredBookings[index];
+                                final treatment = booking['treatment'];
+                                final doctor = booking['doctorId'];
+                                final date = DateTime.parse(treatment['date']);
+                                final location = booking['location']?['addressText'] ?? 'No location provided';
+
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: _appointmentCard(
+                                    day: date.day.toString().padLeft(2, '0'),
+                                    month: _getMonthName(date.month),
+                                    time: treatment['time'],
+                                    status: booking['status'],
+                                    statusColor: _getStatusColor(booking['status']),
+                                    title: treatment['type'],
+                                    doctor: doctor != null ? 'Dr. ${doctor['name']}' : 'Doctor not assigned',
+                                    location: location,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
               ),
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () {},
+                  onPressed: widget.onBookNewAppointment ?? () {},
                   icon: const Icon(Icons.calendar_month_rounded, size: 18),
                   label: const Text('Book New Appointment'),
                   style: ElevatedButton.styleFrom(
@@ -135,7 +196,10 @@ class _AppointmentHistoryPageState extends State<AppointmentHistoryPage> {
         return Padding(
           padding: EdgeInsets.only(right: index == tabs.length - 1 ? 0 : 8),
           child: GestureDetector(
-            onTap: () => setState(() => _tabIndex = index),
+            onTap: () {
+              setState(() => _tabIndex = index);
+              _applyFilter();
+            },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
@@ -305,6 +369,35 @@ class _AppointmentHistoryPageState extends State<AppointmentHistoryPage> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.calendar_today_outlined, size: 64, color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+          Text(
+            'No ${_tabIndex == 0 ? "Upcoming" : _tabIndex == 1 ? "Completed" : "Cancelled"} Appointments',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Your scheduled appointments will appear here.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey.shade400,
+            ),
           ),
         ],
       ),

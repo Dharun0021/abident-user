@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:abident_application/core/services/location_service.dart';
 import 'dart:convert';
 import '../../../../core/services/api_service.dart';
-import '../../../../core/services/auth_service.dart';
+import 'package:abident_application/core/services/auth_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/models/service.dart';
 import '../widgets/process_step_card.dart';
@@ -30,73 +31,135 @@ class _ServiceDetailPageState extends State<ServiceDetailPage> {
         throw Exception('User not found. Please login again.');
       }
 
-      // Reuse saved location if already present in DB.
-      final existingLocation = await ApiService.getUserLocation(userId: userId);
-      if (existingLocation.statusCode == 200) {
-        final body = jsonDecode(existingLocation.body) as Map<String, dynamic>;
-        final address = body['address'];
-        if (address is Map &&
-            address['isAdded'] == true &&
-            address['lat'] != null &&
-            address['lng'] != null) {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Booking ${widget.service.title} using saved location.'),
-              backgroundColor: AppColors.primary,
-            ),
-          );
-          return;
-        }
-      }
-
-      // Ask GPS permission only when location is not stored yet.
-      final isServiceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!isServiceEnabled) {
-        throw Exception('Please enable GPS/location service.');
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw Exception('Location permission denied.');
-      }
-
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      // 1. Get current position using our robust service
+      final position = await LocationService.getCurrentPosition();
+      
+      // 2. Reverse geocode to get address text
+      final addressText = await LocationService.getAddressFromLatLng(
+        position.latitude,
+        position.longitude,
       );
 
+      // 3. Save to backend
       final saveResponse = await ApiService.saveUserLocation(
         userId: userId,
-        lat: position.latitude,
-        lng: position.longitude,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        addressText: addressText,
       );
 
-      if (saveResponse.statusCode != 200) {
+      if (saveResponse.statusCode != 201 && saveResponse.statusCode != 200) {
         throw Exception('Failed to save location for booking.');
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Booking ${widget.service.title} with current GPS location.'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+      _showConfirmationDialog(addressText);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (e == 'PERMISSION_PERMANENTLY_DENIED') {
+        _showLocationDialog(
+          title: 'Permission Required',
+          content: 'Location permission is permanently denied. Please enable it in settings to continue.',
+          buttonLabel: 'Settings',
+          onPressed: () => Geolocator.openAppSettings(),
+        );
+      } else if (e == 'GPS_DISABLED') {
+        _showLocationDialog(
+          title: 'GPS is Off',
+          content: 'Please turn on your location/GPS services to help us find your address.',
+          buttonLabel: 'Turn on GPS',
+          onPressed: () => Geolocator.openLocationSettings(),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isBooking = false);
     }
+  }
+
+  void _showLocationDialog({
+    required String title,
+    required String content,
+    required String buttonLabel,
+    required VoidCallback onPressed,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              onPressed();
+              Navigator.pop(context);
+            },
+            child: Text(buttonLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showConfirmationDialog(String address) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Column(
+          children: [
+            Icon(Icons.check_circle, color: Colors.green, size: 48),
+            SizedBox(height: 12),
+            Text('Booking Confirmed!', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Your booking for ${widget.service.title} has been successfully submitted.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Service Location:',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              address,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
+        actions: [
+          Center(
+            child: ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('Great!'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
   }
 
   @override

@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/services/auth_service.dart';
+import 'package:abident_application/core/services/auth_service.dart';
+import 'package:abident_application/core/services/api_service.dart';
 import '../../../products/presentation/pages/products_page.dart';
 import '../../../services/presentation/pages/service_detail_page.dart';
 import '../../../booking/presentation/pages/booking_page.dart';
@@ -108,15 +110,38 @@ class _HomePageState extends State<HomePage> {
   int _currentIndex = 0;
   int _homeCardIndex = 0;
   String? _userEmail;
+  String? _selectedDoctorId; // Store the first doctor ID
+  String? _bookingInitialVisitType;
   late PageController _homeCardController;
   Timer? _homeCardAutoSlideTimer;
+  bool _isHoldingHomeCard = false;
 
   @override
   void initState() {
     super.initState();
     _loadUserEmail();
+    _fetchDoctors();
     _homeCardController = PageController(viewportFraction: 0.92);
     _startHomeCardAutoSlide();
+  }
+
+  Future<void> _fetchDoctors() async {
+    try {
+      final response = await ApiService.getAllDoctors();
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final doctors = data['doctors'] as List?;
+        if (doctors != null && doctors.isNotEmpty) {
+          if (mounted) {
+            setState(() {
+              _selectedDoctorId = doctors[0]['_id'];
+            });
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching doctors: $e');
+    }
   }
 
   @override
@@ -128,14 +153,14 @@ class _HomePageState extends State<HomePage> {
 
   void _startHomeCardAutoSlide() {
     _homeCardAutoSlideTimer?.cancel();
-    _homeCardAutoSlideTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (!mounted || !_homeCardController.hasClients) return;
+    _homeCardAutoSlideTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || !_homeCardController.hasClients || _isHoldingHomeCard) return;
 
       final nextPage = (_homeCardIndex + 1) % _homeCardCount;
       _homeCardController.animateToPage(
         nextPage,
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeInOut,
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeInOutCubic,
       );
     });
   }
@@ -384,7 +409,15 @@ class _HomePageState extends State<HomePage> {
                       icon: Icons.calendar_today_outlined,
                       title: 'Appointments',
                       isSelected: true,
-                      onTap: () => _openDrawerPage(const AppointmentHistoryPage()),
+                      onTap: () => _openDrawerPage(AppointmentHistoryPage(
+                        onBookNewAppointment: () {
+                          Navigator.pop(context);
+                          setState(() {
+                            _currentIndex = 1;
+                            _bookingInitialVisitType = null;
+                          });
+                        },
+                      )),
                     ),
                     _drawerItem(
                       icon: Icons.emergency_outlined,
@@ -498,7 +531,13 @@ class _HomePageState extends State<HomePage> {
       body: _buildBody(_currentIndex),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: (index) {
+          setState(() {
+            _currentIndex = index;
+            // Clear initial visit type when switching tabs manually
+            if (index != 1) _bookingInitialVisitType = null;
+          });
+        },
         type: BottomNavigationBarType.fixed,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: AppColors.textSecondary,
@@ -552,11 +591,15 @@ class _HomePageState extends State<HomePage> {
             children: [
               SizedBox(
                 height: 210,
-                child: PageView(
-                  controller: _homeCardController,
-                  onPageChanged: (index) {
-                    setState(() => _homeCardIndex = index);
-                  },
+                child: Listener(
+                  onPointerDown: (_) => setState(() => _isHoldingHomeCard = true),
+                  onPointerUp: (_) => setState(() => _isHoldingHomeCard = false),
+                  onPointerCancel: (_) => setState(() => _isHoldingHomeCard = false),
+                  child: PageView(
+                    controller: _homeCardController,
+                    onPageChanged: (index) {
+                      setState(() => _homeCardIndex = index);
+                    },
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
@@ -566,6 +609,7 @@ class _HomePageState extends State<HomePage> {
                         subtitle:
                             'Early care prevents major problems. Get expert consultation instantly.',
                         colors: const [Color(0xFF0B7A80), Color(0xFF2F959A)],
+                        onTap: () => setState(() => _currentIndex = 1),
                       ),
                     ),
                     Padding(
@@ -576,6 +620,7 @@ class _HomePageState extends State<HomePage> {
                         subtitle:
                             'Get priority slots and exclusive in-app treatment offers when you book now.',
                         colors: const [Color(0xFF136F75), Color(0xFF3F8E92)],
+                        onTap: () => setState(() => _currentIndex = 1),
                       ),
                     ),
                     Padding(
@@ -586,12 +631,19 @@ class _HomePageState extends State<HomePage> {
                         subtitle:
                             'We go to you, so you can stay comfortable at home.',
                         colors: const [Color(0xFF0E7C82), Color(0xFF7CB6BB)],
+                        onTap: () {
+                          setState(() {
+                            _bookingInitialVisitType = 'Home Visit';
+                            _currentIndex = 1;
+                          });
+                        },
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+            ),
+            const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
@@ -756,7 +808,10 @@ class _HomePageState extends State<HomePage> {
         );
       case 1:
         // Booking page
-        return BookingPage();
+        return BookingPage(
+          doctorId: _selectedDoctorId,
+          initialVisitType: _bookingInitialVisitType,
+        );
       case 2:
         // Returning Patients page
         return _buildReturningPatientsPage();
@@ -773,8 +828,11 @@ class _HomePageState extends State<HomePage> {
     required String title,
     required String subtitle,
     required List<Color> colors,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -865,6 +923,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1044,7 +1103,10 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildHomeVisitWidget() {
     return GestureDetector(
-      onTap: () => setState(() => _currentIndex = 1),
+      onTap: () => setState(() {
+        _bookingInitialVisitType = 'Home Visit';
+        _currentIndex = 1;
+      }),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(

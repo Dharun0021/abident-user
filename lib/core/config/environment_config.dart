@@ -1,7 +1,6 @@
 enum Environment {
-  development,
-  staging,
-  production,
+  local,
+  // production, // Commented out to force local usage
 }
 
 class EnvironmentConfig {
@@ -17,37 +16,17 @@ class EnvironmentConfig {
     this.timeoutSeconds = 30,
   });
 
-  /// Development environment (Local)
-  factory EnvironmentConfig.development() {
+  factory EnvironmentConfig.local() {
     return EnvironmentConfig(
-      environment: Environment.development,
+      environment: Environment.local,
       baseUrl: 'http://localhost:5000',
       enableLogging: true,
       timeoutSeconds: 30,
     );
   }
 
-  /// Development environment (Android Emulator)
-  factory EnvironmentConfig.developmentAndroid() {
-    return EnvironmentConfig(
-      environment: Environment.development,
-      baseUrl: 'http://10.0.2.2:5000',
-      enableLogging: true,
-      timeoutSeconds: 30,
-    );
-  }
-
-  /// Staging environment
-  factory EnvironmentConfig.staging() {
-    return EnvironmentConfig(
-      environment: Environment.staging,
-      baseUrl: 'https://staging-api.abident.com',
-      enableLogging: true,
-      timeoutSeconds: 30,
-    );
-  }
-
-  /// Production environment
+  /// 🟢 Abidant Backend (Production) - COMMENTED OUT
+  /*
   factory EnvironmentConfig.production() {
     return EnvironmentConfig(
       environment: Environment.production,
@@ -56,6 +35,7 @@ class EnvironmentConfig {
       timeoutSeconds: 30,
     );
   }
+  */
 
   @override
   String toString() => '$environment - baseUrl: $baseUrl';

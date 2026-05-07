@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/services/api_service.dart';
-import '../../../../core/services/auth_service.dart';
+import 'package:abident_application/core/services/auth_service.dart';
+import 'package:abident_application/core/services/location_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../home/presentation/pages/home_page.dart';
 import '../widgets/social_button.dart';
@@ -33,20 +35,31 @@ class _RegisterPageState extends State<RegisterPage> {
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final responseData = jsonDecode(response.body) as Map<String, dynamic>;
-        final userId = responseData['userId']?.toString();
+        final user = responseData['user'] as Map<String, dynamic>?;
+        final userId = user?['id']?.toString() ?? responseData['userId']?.toString();
+        final userName = user?['name']?.toString() ?? _nameController.text.trim();
+        final userEmail = user?['email']?.toString() ?? _emailController.text.trim();
+        final token = responseData['token']?.toString();
+
         await AuthService.saveLoginData(
-          _emailController.text,
+          email: userEmail,
           loginMethod: 'email',
-          userName: _nameController.text.trim().isEmpty ? null : _nameController.text.trim(),
+          userName: userName.isEmpty ? null : userName,
           userId: userId,
+          token: token,
         );
 
         if (mounted) {
-          // ✅ Success! Navigate to Home Page.
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const HomePage()),
-          );
+          // 🌍 Show professional prompt immediately after registration (new user = empty address)
+          await _showProfessionalLocationPrompt(userId: userId!);
+
+          if (mounted) {
+            // ✅ Success! Navigate to Home Page.
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const HomePage()),
+            );
+          }
         }
       } else {
         if (mounted) {
@@ -67,6 +80,169 @@ class _RegisterPageState extends State<RegisterPage> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  /// Shows a Google-style professional location bottom sheet
+  Future<void> _showProfessionalLocationPrompt({required String userId}) async {
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.location_on_rounded,
+                color: AppColors.primary,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Allow Location Access',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1A1C1E),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'To provide you with the best service and find the nearest clinic, we need to know your service location.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Color(0xFF42474E),
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  Navigator.pop(context);
+                  await _fetchAndSaveLocation(userId: userId);
+                },
+                icon: const Icon(Icons.my_location, size: 20),
+                label: const Text(
+                  'Use Current Location',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text(
+                'Maybe Later',
+                style: TextStyle(
+                  color: Color(0xFF42474E),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Silently request location permission and save to backend.
+  Future<void> _fetchAndSaveLocation({required String? userId}) async {
+    if (userId == null || userId.isEmpty) return;
+    try {
+      final position = await LocationService.getCurrentPosition();
+      final addressText = await LocationService.getAddressFromLatLng(
+        position.latitude,
+        position.longitude,
+      );
+      await ApiService.saveUserLocation(
+        userId: userId,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        addressText: addressText,
+      );
+    } catch (e) {
+      debugPrint('🌍 Location Error: $e');
+      if (!mounted) return;
+
+      if (e == 'PERMISSION_PERMANENTLY_DENIED') {
+        _showLocationDialog(
+          title: 'Permission Required',
+          content: 'Location permission is permanently denied. Please enable it in settings to continue.',
+          buttonLabel: 'Settings',
+          onPressed: () => Geolocator.openAppSettings(),
+        );
+      } else if (e == 'GPS_DISABLED') {
+        _showLocationDialog(
+          title: 'GPS is Off',
+          content: 'Please turn on your location/GPS services to help us find your address.',
+          buttonLabel: 'Turn on GPS',
+          onPressed: () => Geolocator.openLocationSettings(),
+        );
+      }
+    }
+  }
+
+  /// Helper to show location-related dialogs
+  void _showLocationDialog({
+    required String title,
+    required String content,
+    required String buttonLabel,
+    required VoidCallback onPressed,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Later'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              onPressed();
+              Navigator.pop(context);
+            },
+            child: Text(buttonLabel),
+          ),
+        ],
+      ),
+    );
   }
 
   @override

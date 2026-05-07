@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AuthService {
   static const String _emailKey = 'user_email';
@@ -8,22 +9,28 @@ class AuthService {
   static const String _firebaseUidKey = 'firebase_uid';
   static const String _userNameKey = 'user_name';
   static const String _userIdKey = 'user_id';
+  static const String _tokenKey = 'auth_token';
 
   // 🔥 Firebase Auth Instance
   static final FirebaseAuth _firebaseAuth = FirebaseAuth.instance;
 
+  // 🔒 Secure Storage Instance
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+
   // ✅ LOCAL STORAGE METHODS
-  static Future<void> saveLoginData(
-    String email, {
+  static Future<void> saveLoginData({
+    required String email,
     String loginMethod = 'email',
     String? firebaseUid,
     String? userName,
     String? userId,
+    String? token,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_emailKey, email);
     await prefs.setBool(_isLoggedInKey, true);
     await prefs.setString(_loginMethodKey, loginMethod);
+    
     if (firebaseUid != null) {
       await prefs.setString(_firebaseUidKey, firebaseUid);
     }
@@ -32,6 +39,11 @@ class AuthService {
     }
     if (userId != null) {
       await prefs.setString(_userIdKey, userId);
+    }
+
+    // 🔒 Store JWT token in SECURE storage
+    if (token != null) {
+      await _secureStorage.write(key: _tokenKey, value: token);
     }
   }
 
@@ -65,6 +77,11 @@ class AuthService {
     return prefs.getString(_userIdKey);
   }
 
+  // 🔒 Retrieve JWT token from SECURE storage
+  static Future<String?> getToken() async {
+    return await _secureStorage.read(key: _tokenKey);
+  }
+
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_emailKey);
@@ -73,11 +90,15 @@ class AuthService {
     await prefs.remove(_firebaseUidKey);
     await prefs.remove(_userNameKey);
     await prefs.remove(_userIdKey);
+    
+    // 🔒 Remove token from SECURE storage
+    await _secureStorage.delete(key: _tokenKey);
   }
 
   static Future<void> clearAll() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
+    await _secureStorage.deleteAll();
   }
 
   // 🔥 FIREBASE AUTH METHODS
@@ -203,4 +224,3 @@ class AuthService {
     }
   }
 }
-

@@ -1,25 +1,14 @@
 /// ============================================================
-/// APP CONFIGURATION — Environment Settings
+/// APP CONFIGURATION — Local Development Mode
 /// ============================================================
-/// To switch between environments, change the environment below.
-///
-/// 🟢 Production  : https://abident-backend-1.onrender.com
-/// 🟡 Staging     : https://staging-api.abident.com
-/// 🔵 Dev (Web)   : http://localhost:5000
-/// 🔵 Dev (Android): http://10.0.2.2:5000
+/// 🔵 Local (Android Emulator) : http://10.0.2.2:5000
 /// ============================================================
 
 import 'environment_config.dart';
 
 class AppConfig {
-  // ✏️ Change this to switch environments
-  // Development options:
-  //   - EnvironmentConfig.development()        (Local/Web/iOS)
-  //   - EnvironmentConfig.developmentAndroid() (Android Emulator)
-  // Production options:
-  //   - EnvironmentConfig.production()
-  //   - EnvironmentConfig.staging()
-  static final EnvironmentConfig _config = EnvironmentConfig.production();
+  // ✏️ Application is locked to Local Development
+  static final EnvironmentConfig _config = EnvironmentConfig.local();
 
   static String get baseUrl => _config.baseUrl;
   static bool get enableLogging => _config.enableLogging;
@@ -27,18 +16,33 @@ class AppConfig {
   static Environment get environment => _config.environment;
 
   // ── API Endpoints ──────────────────────────────────────────
-  static const String registerEndpoint = '/api/users/register';
-  static const String loginEndpoint    = '/api/users/login';
+  static const String registerEndpoint    = '/api/users/register';
+  static const String loginEndpoint       = '/api/users/login';
+  static const String saveAddressEndpoint = '/api/address/save';
+  static const String getAddressEndpoint  = '/api/address'; // + /:userId
+  static const String createBookingEndpoint = '/api/booking/create';
+  static const String getUserBookingsEndpoint = '/api/booking/user';
+
+  // Doctor availability (public — no auth needed)
+  static const String availabilityByDoctorEndpoint = '/api/availability/doctor'; // + /:doctorId
+  static const String allDoctorsEndpoint = '/api/doctor/all';
 
   // ── Full URLs (derived — do NOT edit these) ────────────────
-  static String get registerUrl => '$baseUrl$registerEndpoint';
-  static String get loginUrl    => '$baseUrl$loginEndpoint';
+  static String get registerUrl    => '$baseUrl$registerEndpoint';
+  static String get loginUrl       => '$baseUrl$loginEndpoint';
+  static String get saveAddressUrl => '$baseUrl$saveAddressEndpoint';
+  static String get createBookingUrl => '$baseUrl$createBookingEndpoint';
+  static String get getUserBookingsUrl => '$baseUrl$getUserBookingsEndpoint';
+  static String getAddressUrl(String userId) => '$baseUrl$getAddressEndpoint/$userId';
+  static String getDoctorAvailabilityUrl(String doctorId) =>
+      '$baseUrl$availabilityByDoctorEndpoint/$doctorId';
+  static String get allDoctorsUrl => '$baseUrl$allDoctorsEndpoint';
 
   // ── Configuration Info ─────────────────────────────────────
   static void printConfig() {
     if (enableLogging) {
       print('═══════════════════════════════════════');
-      print('📱 ABIDANT App Configuration');
+      print('📱 ABIDANT App (LOCAL MODE)');
       print('═══════════════════════════════════════');
       print('🌍 Environment: $environment');
       print('🔗 Base URL: $baseUrl');
