@@ -17,6 +17,8 @@ import '../../../profile/presentation/pages/help_support_page.dart';
 import '../../../profile/presentation/pages/settings_page.dart';
 import '../../../profile/presentation/pages/privacy_policy_page.dart';
 import '../../../profile/presentation/pages/terms_and_conditions_page.dart';
+import 'package:abident_application/features/notifications/presentation/pages/notifications_page.dart';
+import '../../../../core/services/notification_service.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -111,6 +113,8 @@ class _HomePageState extends State<HomePage> {
   int _homeCardIndex = 0;
   String? _userEmail;
   String? _selectedDoctorId; // Store the first doctor ID
+  String? _selectedDoctorName = 'Select a Doctor';
+  List<dynamic> _doctors = [];
   String? _bookingInitialVisitType;
   late PageController _homeCardController;
   Timer? _homeCardAutoSlideTimer;
@@ -121,8 +125,20 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadUserEmail();
     _fetchDoctors();
+    _loadSavedDoctor();
     _homeCardController = PageController(viewportFraction: 0.92);
     _startHomeCardAutoSlide();
+  }
+
+  Future<void> _loadSavedDoctor() async {
+    final doctorId = await AuthService.getSelectedDoctorId();
+    final doctorName = await AuthService.getSelectedDoctorName();
+    if (mounted) {
+      setState(() {
+        _selectedDoctorId = doctorId;
+        _selectedDoctorName = doctorName ?? 'Select a Doctor';
+      });
+    }
   }
 
   Future<void> _fetchDoctors() async {
@@ -134,7 +150,12 @@ class _HomePageState extends State<HomePage> {
         if (doctors != null && doctors.isNotEmpty) {
           if (mounted) {
             setState(() {
-              _selectedDoctorId = doctors[0]['_id'];
+              _doctors = doctors;
+              // Only auto-set first doctor if none is selected
+              if (_selectedDoctorId == null) {
+                _selectedDoctorId = doctors[0]['_id'];
+                _selectedDoctorName = doctors[0]['name'] ?? 'Unknown';
+              }
             });
           }
         }
@@ -263,6 +284,94 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _showDoctorSelectionDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Select a Doctor'),
+        content: SingleChildScrollView(
+          child: _doctors.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: _doctors.map((doctor) {
+                    final isSelected = _selectedDoctorId == doctor['_id'];
+                    return GestureDetector(
+                      onTap: () async {
+                        // Save doctor selection
+                        await AuthService.saveDoctorSelection(
+                          doctorId: doctor['_id'],
+                          doctorName: doctor['name'] ?? 'Unknown',
+                          doctorSpecialization: doctor['specialization'] ?? 'Dentist',
+                        );
+
+                        if (mounted) {
+                          setState(() {
+                            _selectedDoctorId = doctor['_id'];
+                            _selectedDoctorName = doctor['name'] ?? 'Unknown';
+                          });
+                          Navigator.pop(context);
+                        }
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: isSelected ? AppColors.primary : Colors.grey.shade300,
+                            width: isSelected ? 2 : 1,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                          color: isSelected ? AppColors.primary.withValues(alpha: 0.1) : null,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    doctor['name'] ?? 'Unknown',
+                                    style: TextStyle(
+                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                                if (isSelected)
+                                  const Icon(
+                                    Icons.check_circle,
+                                    color: AppColors.primary,
+                                    size: 20,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              doctor['specialization'] ?? 'Dentist',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -308,6 +417,52 @@ class _HomePageState extends State<HomePage> {
         ),
         toolbarHeight: 70,
         actions: [
+          ValueListenableBuilder<List<Map<String, dynamic>>>(
+            valueListenable: NotificationService.notificationsNotifier,
+            builder: (context, notifications, _) {
+              final unreadCount = notifications.where((n) => n['isRead'] == false).length;
+              
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.notifications_outlined, color: AppColors.primary),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const NotificationsPage()),
+                      );
+                    },
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
+                        child: Text(
+                          unreadCount > 9 ? '9+' : unreadCount.toString(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
           Builder(
             builder: (context) => IconButton(
               icon: const Icon(Icons.menu, color: AppColors.primary),
@@ -387,6 +542,24 @@ class _HomePageState extends State<HomePage> {
                                     fontSize: 11,
                                   ),
                                 ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'Dr. $_selectedDoctorName',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.85),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -418,6 +591,14 @@ class _HomePageState extends State<HomePage> {
                           });
                         },
                       )),
+                    ),
+                    _drawerItem(
+                      icon: Icons.person_add_outlined,
+                      title: 'Select Doctor',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showDoctorSelectionDialog();
+                      },
                     ),
                     _drawerItem(
                       icon: Icons.emergency_outlined,

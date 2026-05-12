@@ -9,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../home/presentation/pages/home_page.dart';
 import '../widgets/social_button.dart';
 import 'login_page.dart';
+import 'doctor_selection_page.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -49,17 +50,29 @@ class _RegisterPageState extends State<RegisterPage> {
           token: token,
         );
 
-        if (mounted) {
-          // 🌍 Show professional prompt immediately after registration (new user = empty address)
-          await _showProfessionalLocationPrompt(userId: userId!);
+        // 📝 LOG USER DETAILS
+        print('\n═════════════════════════════════════════');
+        print('✅ REGISTRATION SUCCESSFUL');
+        print('═════════════════════════════════════════');
+        print('👤 User Email: $userEmail');
+        print('🆔 User ID: $userId');
+        print('📝 User Name: $userName');
+        print('🔐 JWT Token: $token');
+        print('📱 Login Method: email');
+        print('⏰ Timestamp: ${DateTime.now()}');
+        print('═════════════════════════════════════════\n');
 
-          if (mounted) {
-            // ✅ Success! Navigate to Home Page.
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const HomePage()),
-            );
-          }
+        if (mounted) {
+          // 👨‍⚕️ Navigate to Doctor Selection Page
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DoctorSelectionPage(
+                userId: userId!,
+                token: token ?? '',
+              ),
+            ),
+          );
         }
       } else {
         if (mounted) {

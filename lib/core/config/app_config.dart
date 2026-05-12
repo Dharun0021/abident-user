@@ -7,8 +7,8 @@
 import 'environment_config.dart';
 
 class AppConfig {
-  // ✏️ Application is locked to Local Development
-  static final EnvironmentConfig _config = EnvironmentConfig.local();
+  // ✏️ Application is locked to Production Mode
+  static final EnvironmentConfig _config = EnvironmentConfig.production();
 
   static String get baseUrl => _config.baseUrl;
   static bool get enableLogging => _config.enableLogging;
@@ -22,6 +22,7 @@ class AppConfig {
   static const String getAddressEndpoint  = '/api/address'; // + /:userId
   static const String createBookingEndpoint = '/api/booking/create';
   static const String getUserBookingsEndpoint = '/api/booking/user';
+  static const String updateFcmTokenEndpoint = '/api/users/fcm-token';
 
   // Doctor availability (public — no auth needed)
   static const String availabilityByDoctorEndpoint = '/api/availability/doctor'; // + /:doctorId

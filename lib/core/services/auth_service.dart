@@ -9,9 +9,12 @@ class AuthService {
   static const String _firebaseUidKey = 'firebase_uid';
   static const String _userNameKey = 'user_name';
   static const String _userIdKey = 'user_id';
-  static const String _tokenKey = 'auth_token';
+  static const String _doctorIdKey = 'selected_doctor_id';
+  static const String _doctorNameKey = 'selected_doctor_name';
+  static const String _doctorSpecializationKey = 'selected_doctor_specialization';
+  static const String _tokenKey = 'jwt_token';
 
-  // 🔥 Firebase Auth Instance
+  // LOCAL STORAGE METHODS
   static final FirebaseAuth _firebaseAuth = FirebaseAuth.instance;
 
   // 🔒 Secure Storage Instance
@@ -222,5 +225,60 @@ class AuthService {
     } catch (e) {
       throw Exception('Failed to update profile: $e');
     }
+  }
+
+  // 👨‍⚕️ DOCTOR SELECTION METHODS
+
+  /// Save selected doctor information
+  static Future<void> saveDoctorSelection({
+    required String doctorId,
+    required String doctorName,
+    required String doctorSpecialization,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_doctorIdKey, doctorId);
+    await prefs.setString(_doctorNameKey, doctorName);
+    await prefs.setString(_doctorSpecializationKey, doctorSpecialization);
+  }
+
+  /// Get selected doctor ID
+  static Future<String?> getSelectedDoctorId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_doctorIdKey);
+  }
+
+  /// Get selected doctor name
+  static Future<String?> getSelectedDoctorName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_doctorNameKey);
+  }
+
+  /// Get selected doctor specialization
+  static Future<String?> getSelectedDoctorSpecialization() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_doctorSpecializationKey);
+  }
+
+  /// Check if a doctor is selected
+  static Future<bool> hasDoctorSelected() async {
+    final doctorId = await getSelectedDoctorId();
+    return doctorId != null && doctorId.isNotEmpty;
+  }
+
+  /// Clear doctor selection
+  static Future<void> clearDoctorSelection() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_doctorIdKey);
+    await prefs.remove(_doctorNameKey);
+    await prefs.remove(_doctorSpecializationKey);
+  }
+
+  /// Get complete doctor info
+  static Future<Map<String, String?>> getDoctorInfo() async {
+    return {
+      'id': await getSelectedDoctorId(),
+      'name': await getSelectedDoctorName(),
+      'specialization': await getSelectedDoctorSpecialization(),
+    };
   }
 }

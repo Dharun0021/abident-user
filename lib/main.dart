@@ -4,16 +4,19 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/app_colors.dart';
 import 'package:abident_application/core/services/auth_service.dart';
+import 'package:abident_application/core/services/notification_service.dart';
 import 'core/config/app_config.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/pages/onboarding_page.dart';
 import 'features/home/presentation/pages/home_page.dart';
+import 'features/notifications/presentation/pages/notifications_page.dart';
 
 void main() async {
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   
   await Firebase.initializeApp();
+  await NotificationService.initialize();
 
   // Print app configuration on startup
   AppConfig.printConfig();
@@ -27,6 +30,7 @@ class MainApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: NotificationService.navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Abidant App',
       theme: AppTheme.lightTheme,
@@ -35,6 +39,7 @@ class MainApp extends StatelessWidget {
         '/onboarding': (context) => const OnboardingPage(),
         '/login': (context) => const LoginPage(),
         '/home': (context) => const HomePage(),
+        '/notifications': (context) => const NotificationsPage(),
       },
     );
   }

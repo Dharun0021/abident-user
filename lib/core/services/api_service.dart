@@ -248,4 +248,39 @@ class ApiService {
       headers: await _getHeaders(),
     );
   }
+
+  // ── DOCTOR SELECTION ───────────────────────────────────────
+
+  /// POST /api/users/select-doctor
+  /// Allow user to select a doctor
+  static Future<http.Response> selectDoctor({
+    required String userId,
+    required String doctorId,
+    String? token,
+  }) async {
+    final headers = await _getHeaders();
+    // Override token if provided
+    if (token != null) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    
+    return http.post(
+      Uri.parse('${AppConfig.baseUrl}/api/users/select-doctor'),
+      headers: headers,
+      body: jsonEncode({
+        'userId': userId,
+        'doctorId': doctorId,
+      }),
+    );
+  }
+
+  /// POST /api/user/fcm-token
+  /// Update user FCM token for push notifications
+  static Future<http.Response> updateFcmToken(String fcmToken) async {
+    return http.post(
+      Uri.parse('${AppConfig.baseUrl}${AppConfig.updateFcmTokenEndpoint}'),
+      headers: await _getHeaders(),
+      body: jsonEncode({'fcmToken': fcmToken}),
+    );
+  }
 }

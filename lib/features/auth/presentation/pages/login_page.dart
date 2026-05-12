@@ -65,6 +65,18 @@ class _LoginPageState extends State<LoginPage> {
           token: token,
         );
 
+        // 📝 LOG USER DETAILS
+        print('\n═════════════════════════════════════════');
+        print('✅ LOGIN SUCCESSFUL');
+        print('═════════════════════════════════════════');
+        print('👤 User Email: $userEmail');
+        print('🆔 User ID: $userId');
+        print('📝 User Name: $userName');
+        print('🔐 JWT Token: $token');
+        print('📱 Login Method: email');
+        print('⏰ Timestamp: ${DateTime.now()}');
+        print('═════════════════════════════════════════\n');
+
         if (mounted) {
           // 🌍 Check if user already has a location stored
           final locationResponse = await ApiService.getUserLocation(userId: userId!);
